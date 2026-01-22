@@ -1,0 +1,91 @@
+version: '3.8'
+
+services:
+  # Ollama - Local LLM Server (No API keys!)
+  ollama:
+    image: ollama/ollama:latest
+    container_name: social-agent-ollama
+    ports:
+      - "11434:11434"
+    volumes:
+      - ollama_data:/root/.ollama
+    restart: unless-stopped
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: 1
+              capabilities: [gpu]
+
+  # Mastodon - Open Source Twitter Alternative
+  mastodon-db:
+    image: postgres:14-alpine
+    container_name: mastodon-postgres
+    environment:
+      POSTGRES_DB: mastodon_production
+      POSTGRES_USER: mastodon
+      POSTGRES_PASSWORD: mastodon_password
+    volumes:
+      - mastodon_db:/var/lib/postgresql/data
+    restart: unless-stopped
+
+  mastodon-redis:
+    image: redis:7-alpine
+    container_name: mastodon-redis
+    volumes:
+      - mastodon_redis:/data
+    restart: unless-stopped
+
+  mastodon-web:
+    image: tootsuite/mastodon:latest
+    container_name: mastodon-web
+    env_file: .env.mastodon
+    command: bash -c "rm -f /mastodon/tmp/pids/server.pid; bundle exec rails s -p 3000"
+    ports:
+      - "3000:3000"
+    depends_on:
+      - mastodon-db
+      - mastodon-redis
+    volumes:
+      - mastodon_public:/mastodon/public
+    restart: unless-stopped
+
+  # Matrix Synapse - Open Source Slack Alternative
+  matrix:
+    image: matrixdotorg/synapse:latest
+    container_name: matrix-synapse
+    ports:
+      - "8008:8008"
+    volumes:
+      - matrix_data:/data
+    environment:
+      - SYNAPSE_SERVER_NAME=localhost
+      - SYNAPSE_REPORT_STATS=no
+    restart: unless-stopped
+
+  # Our Social Media Agent API
+  social-agent:
+    build: .
+    container_name: social-media-agent
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./src:/app/src
+      - ./data:/app/data
+    environment:
+      - OLLAMA_HOST=http://ollama:11434
+      - MASTODON_INSTANCE=http://mastodon-web:3000
+      - MATRIX_HOMESERVER=http://matrix:8008
+    depends_on:
+      - ollama
+      - mastodon-web
+      - matrix
+    restart: unless-stopped
+
+volumes:
+  ollama_data:
+  mastodon_db:
+  mastodon_redis:
+  mastodon_public:
+  matrix_data:
