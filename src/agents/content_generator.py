@@ -1,38 +1,42 @@
 """
-Content Generation Agent using Local Ollama LLM
-No API keys required - runs 100% locally!
+Content Generation Agent using Groq (Online, Free, Fast!)
+No local setup needed - just an API key.
 """
 
-from langchain_ollama import ChatOllama
+import os
+from datetime import datetime
+from langchain_groq import ChatGroq
 from langchain_core.prompts import ChatPromptTemplate
 from langchain_core.output_parsers import StrOutputParser
-from datetime import datetime
-import os
 
 
 class ContentGeneratorAgent:
     """
-    Generates social media content using local LLM via Ollama
-    
-    Supports: Llama 3, Mistral, Mixtral, Phi, etc.
+    Generates social media content using Groq Cloud API
+    Super fast inference with Llama models!
     """
     
-    def __init__(self, model: str = "llama3.2", temperature: float = 0.7):
+    def __init__(self, model: str = "llama-3.3-70b-versatile", temperature: float = 0.7):
         """
         Initialize the content generator
-        
-        Args:
-            model: Ollama model name (llama3.2, mistral, mixtral, etc.)
-            temperature: Creativity level (0.0-1.0)
         """
-        ollama_host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+        groq_api_key = os.getenv("GROQ_API_KEY")
         
-        self.llm = ChatOllama(
+        if not groq_api_key:
+            raise ValueError(
+                "GROQ_API_KEY not found in environment variables!\n"
+                "Get your free key at: https://console.groq.com/keys\n"
+                "Add to .env: GROQ_API_KEY=your_key_here"
+            )
+        
+        self.llm = ChatGroq(
             model=model,
             temperature=temperature,
-            base_url=ollama_host
+            api_key=groq_api_key,
+            max_tokens=500
         )
         
+        # Mastodon Prompt
         self.mastodon_prompt = ChatPromptTemplate.from_messages([
             ("system", """You are an expert social media content creator for Mastodon.
 
@@ -52,6 +56,7 @@ Make it informative and engaging.
 Post:""")
         ])
         
+        # Matrix Prompt
         self.matrix_prompt = ChatPromptTemplate.from_messages([
             ("system", """You are creating content for Matrix (similar to Slack).
 
@@ -74,13 +79,6 @@ Message:""")
     async def generate_content(self, topic: str, platform: str) -> str:
         """
         Generate content for specified platform
-        
-        Args:
-            topic: Content topic
-            platform: "mastodon" or "matrix"
-            
-        Returns:
-            Generated content string
         """
         if platform == "mastodon":
             chain = self.mastodon_prompt | self.llm | StrOutputParser()
@@ -93,14 +91,6 @@ Message:""")
     async def generate_variants(self, topic: str, platform: str, count: int = 3) -> list[str]:
         """
         Generate multiple content variations for A/B testing
-        
-        Args:
-            topic: Content topic
-            platform: Target platform
-            count: Number of variants to generate
-            
-        Returns:
-            List of content variants
         """
         variants = []
         
@@ -116,22 +106,9 @@ Message:""")
         
         return variants
     
-    async def revise_content(
-        self, 
-        original_content: str, 
-        feedback: str, 
-        platform: str
-    ) -> str:
+    async def revise_content(self, original_content: str, feedback: str, platform: str) -> str:
         """
         Revise content based on feedback
-        
-        Args:
-            original_content: Original post content
-            feedback: Feedback for revision
-            platform: Target platform
-            
-        Returns:
-            Revised content
         """
         revision_prompt = ChatPromptTemplate.from_messages([
             ("system", f"You are revising a {platform} post based on feedback."),
@@ -161,13 +138,16 @@ class ReviewerAgent:
     Reviews content for quality, safety, and compliance
     """
     
-    def __init__(self, model: str = "llama3.2"):
-        ollama_host = os.getenv("OLLAMA_HOST", "http://localhost:11434")
+    def __init__(self, model: str = "llama-3.1-70b-versatile"):
+        groq_api_key = os.getenv("GROQ_API_KEY")
         
-        self.llm = ChatOllama(
+        if not groq_api_key:
+            raise ValueError("GROQ_API_KEY not found!")
+        
+        self.llm = ChatGroq(
             model=model,
             temperature=0.3,  # Lower temp for consistent reviews
-            base_url=ollama_host
+            api_key=groq_api_key
         )
         
         self.review_prompt = ChatPromptTemplate.from_messages([
@@ -198,13 +178,6 @@ Review this post:""")
     async def review_content(self, content: str, platform: str) -> dict:
         """
         Review content and return score, feedback, and recommendation
-        
-        Returns:
-            {
-                "score": float,
-                "feedback": str,
-                "recommendation": str
-            }
         """
         chain = self.review_prompt | self.llm | StrOutputParser()
         
@@ -221,7 +194,10 @@ Review this post:""")
         for line in review.split("\n"):
             if line.startswith("SCORE:"):
                 score_str = line.split(":")[1].strip().split("/")[0]
-                score = float(score_str)
+                try:
+                    score = float(score_str)
+                except:
+                    score = 7.0
             elif line.startswith("FEEDBACK:"):
                 feedback = line.split(":", 1)[1].strip()
             elif line.startswith("RECOMMENDATION:"):
@@ -229,6 +205,6 @@ Review this post:""")
         
         return {
             "score": score,
-            "feedback": feedback,
+            "feedback": feedback if feedback else "Content reviewed successfully",
             "recommendation": recommendation
         }

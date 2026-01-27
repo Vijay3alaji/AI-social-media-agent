@@ -1,0 +1,243 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>AI Social Media Agent - Live Demo</title>
+    <style>
+        /* Modern UI Styles */
+        * { margin: 0; padding: 0; box-sizing: border-box; }
+        body { font-family: 'Segoe UI', sans-serif; background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); min-height: 100vh; padding: 20px; color: #333; }
+        .container { max-width: 1200px; margin: 0 auto; }
+        .header { text-align: center; color: white; margin-bottom: 40px; }
+        .header h1 { font-size: 2.5em; text-shadow: 0 2px 4px rgba(0,0,0,0.2); }
+        .badge { background: rgba(255,255,255,0.2); color: white; padding: 5px 12px; border-radius: 15px; font-size: 0.85em; margin: 0 4px; }
+        
+        .main-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 20px; }
+        .card { background: white; border-radius: 12px; padding: 25px; box-shadow: 0 10px 30px rgba(0,0,0,0.15); }
+        
+        .form-group { margin-bottom: 15px; }
+        label { display: block; margin-bottom: 5px; font-weight: 600; }
+        textarea, select { width: 100%; padding: 10px; border: 2px solid #eee; border-radius: 8px; font-family: inherit; font-size: 1em; }
+        
+        .btn { background: linear-gradient(135deg, #667eea 0%, #764ba2 100%); color: white; border: none; padding: 12px; border-radius: 8px; cursor: pointer; width: 100%; font-weight: 600; margin-top: 10px; transition: transform 0.2s; }
+        .btn:hover { transform: translateY(-2px); opacity: 0.9; }
+        .btn:disabled { opacity: 0.7; cursor: not-allowed; }
+        .btn-success { background: #28a745; }
+        .btn-danger { background: #dc3545; }
+        
+        .timeline-item { padding: 10px 10px 10px 20px; border-left: 3px solid #ddd; margin-left: 10px; opacity: 0.5; position: relative; transition: all 0.3s; }
+        .timeline-item.active { opacity: 1; border-left-color: #667eea; font-weight: bold; transform: translateX(5px); }
+        .timeline-item::before { content: ''; position: absolute; left: -6.5px; top: 15px; width: 10px; height: 10px; border-radius: 50%; background: #ddd; }
+        .timeline-item.active::before { background: #667eea; }
+        
+        .generated-content { background: #f8f9fa; padding: 15px; border-left: 4px solid #667eea; margin: 15px 0; white-space: pre-wrap; font-family: 'Courier New', monospace; font-size: 0.9em; }
+        
+        .stats-grid { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-top: 15px; text-align: center; }
+        .stat-box { background: #f0f4ff; padding: 10px; border-radius: 8px; }
+        .stat-val { font-size: 1.2em; font-weight: bold; color: #667eea; }
+        
+        .approval-section { display: none; background: #fff3cd; padding: 15px; border-radius: 8px; margin-top: 15px; border: 1px solid #ffeeba; }
+        .approval-buttons { display: flex; gap: 10px; margin-top: 10px; }
+        
+        .loading { display: none; text-align: center; margin: 20px 0; font-style: italic; color: #666; }
+        
+        @media (max-width: 768px) { .main-grid { grid-template-columns: 1fr; } }
+    </style>
+</head>
+<body>
+    <div class="container">
+        <div class="header">
+            <h1>🤖 AI Social Agent</h1>
+            <p>Autonomous Content Loop with Human Approval</p>
+            <div style="margin-top: 10px;">
+                <span class="badge">LangGraph</span>
+                <span class="badge">Llama 3.3</span>
+                <span class="badge">FastAPI</span>
+            </div>
+        </div>
+
+        <div class="main-grid">
+            <div class="card">
+                <h2>1. Input</h2>
+                <form id="generateForm">
+                    <div class="form-group">
+                        <label>Topic</label>
+                        <textarea id="topic" rows="3" placeholder="e.g. The future of AI Agents..." required></textarea>
+                    </div>
+                    <div class="form-group">
+                        <label>Platform</label>
+                        <select id="platform">
+                            <option value="mastodon">Mastodon</option>
+                            <option value="matrix">Matrix</option>
+                        </select>
+                    </div>
+                    <button type="submit" class="btn" id="generateBtn">🚀 Generate Workflow</button>
+                </form>
+
+                <div class="loading" id="loading">
+                    <p>⚡ AI Agents Working...</p>
+                    <small>Generating • Reviewing • Scoring</small>
+                </div>
+
+                <div id="timeline" style="margin-top: 30px;">
+                    <div class="timeline-item" id="step1">1. Generation (Groq)</div>
+                    <div class="timeline-item" id="step2">2. AI Review</div>
+                    <div class="timeline-item" id="step3">3. Human Approval</div>
+                    <div class="timeline-item" id="step4">4. Published</div>
+                </div>
+            </div>
+
+            <div class="card">
+                <h2>2. Agent State</h2>
+                
+                <div id="emptyState" style="text-align: center; color: #999; padding: 40px;">
+                    Waiting for input...
+                </div>
+
+                <div id="resultsArea" style="display:none;">
+                    <div class="generated-content" id="postContent"></div>
+                    
+                    <div class="stats-grid">
+                        <div class="stat-box">
+                            <div class="stat-val" id="scoreVal">-</div>
+                            <small>AI Score</small>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-val" id="lenVal">-</div>
+                            <small>Chars</small>
+                        </div>
+                        <div class="stat-box">
+                            <div class="stat-val" id="totalGenerated">0</div>
+                            <small>Session Total</small>
+                        </div>
+                    </div>
+
+                    <div class="approval-section" id="approvalBox">
+                        <h3>✋ Human Input Needed</h3>
+                        <p id="feedbackText" style="margin-bottom:10px; font-style: italic; font-size: 0.9em;"></p>
+                        <div class="approval-buttons">
+                            <button class="btn btn-success" onclick="handleApproval(true)">✅ Approve & Post</button>
+                            <button class="btn btn-danger" onclick="handleApproval(false)">❌ Reject</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+
+    <script>
+        // --- CONFIGURATION ---
+        const API_BASE_URL = 'http://localhost:8000'; // Hardcoded for stability
+
+        // --- STATE ---
+        let currentThreadId = null;
+        let sessionCount = 0;
+
+        // --- HELPERS ---
+        function updateTimeline(step) {
+            ['step1', 'step2', 'step3', 'step4'].forEach(s => {
+                document.getElementById(s).classList.remove('active');
+            });
+            document.getElementById(step).classList.add('active');
+        }
+
+        // --- 1. GENERATE POST ---
+        document.getElementById('generateForm').addEventListener('submit', async (e) => {
+            e.preventDefault();
+            const btn = document.getElementById('generateBtn');
+            const loading = document.getElementById('loading');
+            
+            // Reset UI
+            btn.disabled = true;
+            loading.style.display = 'block';
+            document.getElementById('resultsArea').style.display = 'none';
+            document.getElementById('emptyState').style.display = 'block';
+            updateTimeline('step1');
+
+            const topic = document.getElementById('topic').value;
+            const platform = document.getElementById('platform').value;
+
+            try {
+                // FETCH call to Python Backend
+                const res = await fetch(`${API_BASE_URL}/api/posts/create`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ topic, platform })
+                });
+                
+                if (!res.ok) throw new Error(`Server Error: ${res.status}`);
+
+                const data = await res.json();
+                
+                if(data.success) {
+                    // Update State
+                    updateTimeline('step3');
+                    currentThreadId = data.data.thread_id;
+                    sessionCount++;
+                    
+                    // Update UI
+                    document.getElementById('emptyState').style.display = 'none';
+                    document.getElementById('resultsArea').style.display = 'block';
+                    document.getElementById('postContent').innerText = data.data.content;
+                    document.getElementById('scoreVal').innerText = data.data.review.score + "/10";
+                    document.getElementById('lenVal').innerText = data.data.content.length;
+                    document.getElementById('feedbackText').innerText = "AI Review: " + data.data.review.feedback;
+                    document.getElementById('totalGenerated').innerText = sessionCount;
+                    document.getElementById('approvalBox').style.display = 'block';
+                } else {
+                    alert("Error: " + data.message);
+                }
+            } catch (err) {
+                console.error(err);
+                alert("Failed to connect to AI Agent. Is the python server running? \nError: " + err.message);
+            } finally {
+                loading.style.display = 'none';
+                btn.disabled = false;
+            }
+        });
+
+        // --- 2. HANDLE APPROVAL ---
+        async function handleApproval(isApproved) {
+            if(!currentThreadId) return;
+            
+            const btn = document.querySelector('.btn-success');
+            const originalText = btn.innerText;
+            btn.innerText = "Processing...";
+            btn.disabled = true;
+
+            try {
+                // FETCH call to approve
+                const res = await fetch(`${API_BASE_URL}/api/posts/approve`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({ 
+                        thread_id: currentThreadId,
+                        approved: isApproved
+                    })
+                });
+
+                if (!res.ok) throw new Error(`Server Error: ${res.status}`);
+
+                const data = await res.json();
+                
+                if(data.success) {
+                    if(isApproved) {
+                        updateTimeline('step4');
+                        const platformName = data.data.mastodon_id ? 'Mastodon' : 'Platform';
+                        alert(`🎉 Success! Posted to ${platformName}`);
+                    } else {
+                        alert("Workflow stopped by user.");
+                    }
+                    document.getElementById('approvalBox').style.display = 'none';
+                }
+            } catch (err) {
+                alert("Error submitting approval: " + err.message);
+            } finally {
+                btn.innerText = originalText;
+                btn.disabled = false;
+            }
+        }
+    </script>
+</body>
+</html>
